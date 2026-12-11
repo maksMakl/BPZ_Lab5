@@ -23,6 +23,7 @@ import pickle  # noqa: S403 — навмисно вразливе, див. ма�
 import sqlite3
 import subprocess  # noqa: S404 — навмисно вразливе, див. маршрут /admin/ping
 import urllib.request
+from urllib.parse import urlparse
 
 from flask import Flask, g, redirect, render_template, request, session, url_for
 
@@ -70,14 +71,10 @@ def login():
     if request.method == "POST":
         login_name = request.form.get("login", "")
         password = request.form.get("password", "")
-        # ВРАЗЛИВІСТЬ 2 (CWE-89): SQL-ін'єкція через конкатенацію рядків.
-        # Обхід автентифікації: login = admin' --
-        query = (
-            "SELECT * FROM users WHERE login = '" + login_name + "'"
-            " AND password_hash = '" + _weak_hash(password) + "'"
-        )
+        # ВИПРАВЛЕНО В1 (CWE-89): параметризований SQL-запит замість конкатенації.
+        query = "SELECT * FROM users WHERE login = ? AND password_hash = ?"
         try:
-            row = db().execute(query).fetchone()
+            row = db().execute(query, (login_name, _weak_hash(password))).fetchone()
         except sqlite3.Error as exc:
             # ВРАЗЛИВІСТЬ 3 (CWE-209): текст помилки СУБД потрапляє користувачеві.
             return render_template("login.html", error=f"Помилка запиту: {exc}\nЗапит: {query}")
@@ -184,13 +181,16 @@ def download():
         return f"Не вдалося прочитати {path}: {exc}", 404
 
 
+ALLOWED_FETCH_HOSTS = {"example.com"}
 @app.route("/fetch")
 def fetch():
     url = request.args.get("url", "")
-    # ВРАЗЛИВІСТЬ 10 (CWE-918): запит за довільною адресою з боку сервера (SSRF).
-    # Ціль у стенді — внутрішня служба http://internal:5001/secret
     if not url:
         return "Вкажіть параметр url", 400
+    # ВИПРАВЛЕНО В6 (CWE-918): перевірка схеми та списку дозволених хостів.
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or parsed.hostname not in ALLOWED_FETCH_HOSTS:
+        return "Недозволена адреса призначення", 403
     try:
         with urllib.request.urlopen(url, timeout=3) as resp:  # noqa: S310
             return resp.read()[:4096], 200, {"Content-Type": "text/plain; charset=utf-8"}
@@ -212,8 +212,12 @@ def prefs():
 
 @app.route("/admin/users")
 def admin_users():
-    # ВРАЗЛИВІСТЬ 12 (CWE-862): маршрут не перевіряє прав — доступний будь-кому,
-    # хто знає адресу, зокрема неавтентифікованому відвідувачу.
+    # ВИПРАВЛЕНО В10 (CWE-862): явна перевірка автентифікації та ролі адміністратора.
+    user = current_user()
+    if user is None:
+        return redirect(url_for("login"))
+    if user["role"] != "admin":
+        return "Доступ заборонено", 403
     rows = db().execute("SELECT id, login, full_name, email, role FROM users").fetchall()
     return render_template("admin_users.html", user=current_user(), users=rows)
 

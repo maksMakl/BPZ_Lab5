@@ -6,7 +6,7 @@
 <h2>Коментарі</h2>
 {# ВРАЗЛИВІСТЬ (CWE-79): збережений XSS — тіло коментаря виводиться без екранування. #}
 <ul>
-  {% for c in doc_comments %}<li>{{ c['body']|safe }}</li>{% endfor %}
+  {% for c in doc_comments %}<li>{{ c['body'] }}</li>{% endfor %}
 </ul>
 <form method="post" action="{{ url_for('comment', doc_id=doc['id']) }}">
   <p><textarea name="text" rows="3" cols="60"></textarea></p>

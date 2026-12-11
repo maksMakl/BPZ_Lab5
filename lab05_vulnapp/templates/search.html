@@ -5,7 +5,7 @@
   <input name="q" value="{{ q }}"> <button type="submit">Знайти</button>
 </form>
 {# ВРАЗЛИВІСТЬ (CWE-79): фільтр |safe вимикає екранування — відображений XSS. #}
-<p>Результати за запитом: {{ q|safe }}</p>
+<p>Результати за запитом: {{ q }}</p>
 <table>
   <tr><th>№</th><th>Назва</th></tr>
   {% for d in documents %}
